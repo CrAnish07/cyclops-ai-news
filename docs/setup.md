@@ -5,10 +5,10 @@ A responsive technology news site with a live feed. In production, the browser r
 ## Local Node server
 
 ```sh
-CYCLOPS_PUBLISH_TOKEN='choose-a-long-random-secret' node server.js
+CYCLOPS_PUBLISH_TOKEN='choose-a-long-random-secret' node server/server.js
 ```
 
-Open <http://localhost:8080>. The empty `articles.json` uses clearly labeled design preview stories until the workflow publishes real content. The secret is required for publishing; keep it out of source control.
+Open <http://localhost:8080>. The empty `data/articles.json` uses clearly labeled design preview stories until the workflow publishes real content. The secret is required for publishing; keep it out of source control.
 
 To run the container:
 
@@ -16,7 +16,7 @@ To run the container:
 docker build -t cyclops-news .
 docker run --name cyclops-news -p 8080:8080 \
   -e CYCLOPS_PUBLISH_TOKEN='choose-a-long-random-secret' \
-  -v "$(pwd)/articles.json:/app/articles.json" \
+  -v "$(pwd)/data/articles.json:/app/data/articles.json" \
   cyclops-news
 ```
 
@@ -24,7 +24,7 @@ The bind mount keeps the feed on the host across container replacements. In prod
 
 ## Connect n8n
 
-The website expects an **array** in `articles.json`, with one article per object. The publish endpoint handles the append/update and deduplication for you, so the workflow no longer needs the Read/Write Files from Disk, Extract from File, Convert to File, or final disk-write nodes shown in the screenshots.
+The website expects an **array** in `data/articles.json`, with one article per object. The publish endpoint handles the append/update and deduplication for you, so the workflow no longer needs the Read/Write Files from Disk, Extract from File, Convert to File, or final disk-write nodes shown in the screenshots.
 
 Use this flow:
 
@@ -102,7 +102,7 @@ The website also understands common aliases such as `contentSnippet`, `text`, `c
 
 ## Deploy the static site to Render
 
-The current public site is deployed as a Render Static Site. In the Render dashboard, connect the GitHub repository and use the `main` branch. Leave **Root Directory** and **Build Command** empty, and set **Publish Directory** to `.` (the repository root). Each push to the connected branch redeploys the static files.
+The current public site is deployed as a Render Static Site. In the Render dashboard, connect the GitHub repository and use the `main` branch. Leave **Root Directory** and **Build Command** empty, and set **Publish Directory** to `public`. Each push to the connected branch redeploys the static files.
 
 Render serves the frontend files; n8n writes stories to Supabase, and the browser reads them from Supabase. A new story does not require rebuilding the static site. Configure the Supabase project URL and publishable key as described below.
 
@@ -110,8 +110,8 @@ Render serves the frontend files; n8n writes stories to Supabase, and the browse
 
 The static Render site can read live stories from Supabase while n8n writes them to the database. This avoids rebuilding the site when a story arrives.
 
-1. In Supabase **SQL Editor**, run [`supabase-schema.sql`](./supabase-schema.sql). It creates `public.articles` and `public.newsletter_subscribers`; articles are publicly readable, while visitors can only insert newsletter subscriptions. Row Level Security stays enabled.
-2. In Supabase **Project Settings → API Keys**, copy the project URL and the **publishable** key. Put them in [`supabase-config.js`](./supabase-config.js) as `supabaseUrl` and `supabasePublishableKey`. This file is shipped to every visitor, so use only the publishable key here—never a secret/service-role key. Commit and push; Render will redeploy the static site. RLS limits the browser to reading articles and inserting subscriptions.
+1. In Supabase **SQL Editor**, run [`supabase-schema.sql`](../database/supabase-schema.sql). It creates `public.articles` and `public.newsletter_subscribers`; articles are publicly readable, while visitors can only insert newsletter subscriptions. Row Level Security stays enabled.
+2. In Supabase **Project Settings → API Keys**, copy the project URL and the **publishable** key. Put them in [`supabase-config.js`](../public/js/supabase-config.js) as `supabaseUrl` and `supabasePublishableKey`. This file is shipped to every visitor, so use only the publishable key here—never a secret/service-role key. Commit and push; Render will redeploy the static site. RLS limits the browser to reading articles and inserting subscriptions.
 3. In n8n, add an **HTTP Request** node after `Code in JavaScript`:
    - Method: `POST`
    - URL: `https://<project-ref>.supabase.co/rest/v1/articles?on_conflict=source_url`
@@ -134,7 +134,7 @@ The `source_url` conflict target makes repeat RSS events update the same row. Th
 
 ## Newsletter subscriptions and new story alerts
 
-The signup form inserts email addresses into `public.newsletter_subscribers`. Run the updated [`supabase-schema.sql`](./supabase-schema.sql) in Supabase SQL Editor to create the table and its policies. The website's publishable key can insert subscriptions, but public visitors cannot read the subscriber list. Keep the Supabase secret key in n8n only.
+The signup form inserts email addresses into `public.newsletter_subscribers`. Run the updated [`supabase-schema.sql`](../database/supabase-schema.sql) in Supabase SQL Editor to create the table and its policies. The website's publishable key can insert subscriptions, but public visitors cannot read the subscriber list. Keep the Supabase secret key in n8n only.
 
 To send an alert when an article is first published, extend the existing n8n publishing workflow after the article's Supabase upsert:
 
@@ -150,6 +150,6 @@ If the site shows preview stories, verify that both values in `supabase-config.j
 
 ## Project files
 
-- [`README.md`](./README.md) — project overview and live preview.
-- [`supabase-schema.sql`](./supabase-schema.sql) — Supabase article and newsletter tables with Row Level Security policies.
-- [`supabase-config.js`](./supabase-config.js) — public website configuration; contains only the project URL and publishable key.
+- [`README.md`](../README.md) — project overview and live preview.
+- [`supabase-schema.sql`](../database/supabase-schema.sql) — Supabase article and newsletter tables with Row Level Security policies.
+- [`supabase-config.js`](../public/js/supabase-config.js) — public website configuration; contains only the project URL and publishable key.
